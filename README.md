@@ -1,125 +1,142 @@
-# JPG to PDF
+# Bass Carpentry website
 
-Convert JPG and PNG images into a single PDF, entirely in the browser. Images are never uploaded:
-conversion runs in a Web Worker on the user's device using [pdf-lib](https://pdf-lib.js.org/).
+Website for **Bass Carpentry** (Austin, Texas), built with Next.js, Tailwind CSS and Supabase.
+There is no login and no admin panel. You manage content in the **Supabase dashboard**.
 
-**Features**
+> No Supabase yet? The site still runs. Until you connect it, it shows built-in sample content,
+> and the forms will say "something went wrong". Follow the steps below to switch everything on.
 
-- Drag-and-drop or browse for multiple images; reorder and remove before converting
-- Page size (A4, US Letter, fit to image), orientation (auto/portrait/landscape) and margins
-- JPEGs are embedded without re-encoding, so there's no quality loss
-- EXIF orientation is honoured, so phone photos come out the right way up
-- Conversion runs off the main thread with progress and cancel; pdf-lib loads only in the worker
-- File type, size and count limits, configurable through environment variables
+---
 
-## Tech stack
+## Before you start: what to install
 
-| Concern        | Tool                                            |
-| -------------- | ----------------------------------------------- |
-| Framework      | Next.js 14 (App Router), React 18, TypeScript   |
-| Styling        | Tailwind CSS 3                                  |
-| PDF generation | pdf-lib, in a Web Worker                        |
-| Unit tests     | Vitest + Testing Library (jsdom for components) |
-| E2E tests      | Playwright (Chromium)                           |
-| Code quality   | ESLint (`next/core-web-vitals`), Prettier       |
-| Git hooks      | Husky + lint-staged                             |
-| CI             | GitHub Actions (`.github/workflows/ci.yml`)     |
+1. **Node.js 20.9 or newer** (download the "LTS" version from nodejs.org).
+2. A free account on **Supabase** (supabase.com), **GitHub** (github.com) and **Vercel** (vercel.com).
+3. Optional: a free account on **Resend** (resend.com) for email notifications.
 
-## Getting started
+---
 
-Requirements: **Node.js 22.12+** (see `.nvmrc`) and npm.
+## Step 1: Create a Supabase project and get your keys
 
-```bash
-npm install                   # also installs the Husky git hooks
-cp .env.example .env.local    # optional; every variable has a default
-npm run dev                   # http://localhost:3000
-```
+1. Go to supabase.com, sign in and click **New project**. Pick a name (e.g. `bass-carpentry`), set a database password (save it somewhere), choose the region closest to Texas, and click **Create**. Wait a minute or two.
+2. In the left menu open **Project Settings → API** (or **Connect**).
+3. Copy two values, you will need them soon:
+   - **Project URL** (looks like `https://abcdxyz.supabase.co`)
+   - **anon public** key (a long string). **Only use the anon key.** Never use or share the `service_role` key.
 
-### Production build
+## Step 2: Create the database (run the migrations and seed)
 
-```bash
-npm run build
-npm run start                 # serves the production build on port 3000
-```
+The easiest way is the SQL Editor. Do these **in order**, each in a new query:
 
-`output: 'standalone'` is enabled, so `.next/standalone` contains a minimal server
-(`node .next/standalone/server.js`) for Docker or other container deployments. If you deploy the
-standalone output, copy `.next/static` and `public` alongside it.
+1. In Supabase click **SQL Editor → New query**.
+2. Open `supabase/migrations/0001_create_tables.sql` from this project, copy everything, paste it in, press **Run**.
+3. Repeat for `supabase/migrations/0002_row_level_security.sql` (privacy rules).
+4. Repeat for `supabase/migrations/0003_storage.sql` (image buckets).
+5. Optional but recommended: run `supabase/seed.sql` to add sample services, 6 sample projects and 3 sample reviews so the site isn't empty.
+   Delete the samples (see Step 5) once you have real content. The sample reviews are marked "SAMPLE".
 
-## Scripts
+You should now see four tables under **Table Editor** and two buckets (`project-images`, `quote-uploads`) under **Storage**.
 
-| Script                     | Description                                        |
-| -------------------------- | -------------------------------------------------- |
-| `npm run dev`              | Start the dev server                               |
-| `npm run build`            | Production build (also type-checks and lints)      |
-| `npm run start`            | Serve the production build                         |
-| `npm run lint`             | ESLint                                             |
-| `npm run typecheck`        | `tsc --noEmit`                                     |
-| `npm run format`           | Format everything with Prettier                    |
-| `npm run format:check`     | Check formatting without writing                   |
-| `npm test`                 | Run unit/component tests once                      |
-| `npm run test:watch`       | Vitest in watch mode                               |
-| `npm run test:coverage`    | Unit tests with V8 coverage report in `coverage/`  |
-| `npm run test:e2e:install` | One-time: download the Playwright Chromium browser |
-| `npm run test:e2e`         | Playwright end-to-end tests                        |
-| `npm run validate`         | Typecheck + lint + format check + unit tests       |
+> Prefer the command line? Install the Supabase CLI, run `supabase link`, then `supabase db push` and run `seed.sql` in the SQL editor.
 
-### End-to-end tests
+## Step 3: Run the website on your computer
 
 ```bash
-npm run test:e2e:install      # first time only
-npm run test:e2e              # starts `next dev` automatically (or reuses one on :3000)
+npm install
+cp .env.example .env.local
 ```
 
-With `CI=true`, Playwright serves the **production build** (`npm run start`) instead, so run
-`npm run build` first. That's what the CI workflow does.
+Open `.env.local` in a text editor and fill it in:
 
-## Environment variables
+| Variable | What to put |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Your Project URL from Step 1 |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Your **anon public** key from Step 1 |
+| `OWNER_EMAIL` | The email address that should receive notifications |
+| `RESEND_API_KEY` | Optional. Leave blank to turn email notifications off |
+| `NEXT_PUBLIC_SITE_URL` | Your live address once you have one, e.g. `https://basscarpentry.com` |
 
-See [`.env.example`](./.env.example). All variables are optional.
+Then start it:
 
-| Variable                       | Default                 | Description                         |
-| ------------------------------ | ----------------------- | ----------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`         | `http://localhost:3000` | Canonical URL used in page metadata |
-| `NEXT_PUBLIC_MAX_FILE_SIZE_MB` | `25`                    | Maximum size per image              |
-| `NEXT_PUBLIC_MAX_FILES`        | `100`                   | Maximum images per PDF              |
-
-`NEXT_PUBLIC_*` values are inlined at **build time**, so rebuild after changing them. Never put
-secrets in them.
-
-## Project structure
-
-```
-src/
-  app/          App Router: layout, page, error and not-found boundaries, global CSS
-  components/   Client UI: Converter (state), Dropzone, ImageList, OptionsPanel
-  lib/          Framework-free logic: PDF building, EXIF parsing, file validation, config
-  workers/      Web Worker entry for PDF generation and its message protocol
-  test/         Shared unit-test helpers
-tests/
-  e2e/          Playwright specs
-  fixtures/     Sample images used by tests
+```bash
+npm run dev
 ```
 
-Unit tests sit next to the code they cover (`*.test.ts[x]`). Component tests opt into jsdom with
-a `// @vitest-environment jsdom` comment; everything else runs in Node.
+Open http://localhost:3000. Test the quote form, then check **Table Editor → quote_requests** in Supabase for your test entry.
 
-## Git hooks
+### Fill in your business details
 
-`npm install` runs `husky` through the `prepare` script. On every commit, the pre-commit hook
-runs lint-staged (`lint-staged.config.mjs`):
+Open `src/lib/site.ts` and replace everything marked `[FILL IN]`: phone number (three formats), email, years of experience and business hours.
+Search the project for `FILL IN` to find them all.
 
-- ESLint (`--fix`, zero warnings) and Prettier on staged `.ts`/`.tsx` files
-- Prettier on staged JSON, Markdown, CSS and YAML
-- A project-wide `tsc --noEmit` whenever TypeScript files are staged
+## Step 4: Put it online with GitHub and Vercel
 
-## Security notes
+1. Push this project to GitHub (you can use the repository it already lives in).
+2. On vercel.com click **Add New → Project**, pick the GitHub repository, and keep the default settings (it detects Next.js automatically).
+3. Before clicking Deploy, open **Environment Variables** and add the same variables as in `.env.local` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `OWNER_EMAIL`, optionally `RESEND_API_KEY`, and `NEXT_PUBLIC_SITE_URL`).
+4. Click **Deploy**. When it finishes you get a live link.
+5. To use your own domain: Vercel project **Settings → Domains**. Then set `NEXT_PUBLIC_SITE_URL` to that domain and redeploy.
 
-- Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
-  `Permissions-Policy`, HSTS) are set in `next.config.mjs`, and `X-Powered-By` is turned off.
-- Files are validated by type and size on selection, then identified by magic bytes before they
-  are embedded.
-- **Next.js 14 advisory:** `npm audit` reports GHSA-2xp9-vwfh-vxw4 (Image Optimization API with
-  AVIF) against Next 14.2.35, with no fix in the 14.x line. This app never uses `next/image`, and
-  with `images.unoptimized` set, `/_next/image` returns 404 (verified on a production build).
-  Plan an upgrade to a current Next.js major to clear the advisory properly.
+Changes you make in Supabase appear on the site within about a minute.
+
+### Email notifications (optional)
+
+Create a Resend account and an API key, then add `RESEND_API_KEY` and `OWNER_EMAIL`. Emails are sent for every new quote request and review.
+By default they are sent from Resend's test address, which can only deliver to the email you signed up to Resend with. To send from your own domain, verify it in Resend and change the `from:` address in `src/lib/email.ts`.
+If `RESEND_API_KEY` is empty, notifications are skipped silently.
+
+---
+
+## Step 5: How the owner manages the site (Supabase dashboard)
+
+Everything below happens at supabase.com → your project.
+
+**Add or edit a project (Portfolio)**
+1. Go to **Storage → project-images** and **Upload file**. Click the uploaded file, then **Get URL** / copy the public URL.
+2. Go to **Table Editor → projects → Insert row**. Fill in `title`, `description`, `category` (e.g. Kitchens, Furniture, Decks; the filter buttons are built from these), paste the image URL into `cover_image_url`, and put more photo URLs into `images`. Set `is_featured` to true to show it on the Home page. Save.
+3. To change or remove a project, click the row to edit it, or delete it.
+
+**Add or edit a service**
+- **Table Editor → services**. Edit `title`, `description`, `image_url` (a URL from Storage, as above) and `sort_order` (smaller numbers show first). Untick `is_active` to hide one. `slug` is a short lowercase name with dashes, like `custom-furniture`.
+
+**Approve a customer review**
+- **Table Editor → testimonials**. New reviews arrive with `is_approved = false` and are hidden. Read it, and if you're happy set `is_approved` to **true**. Delete the row to reject it.
+
+**View and track quote requests**
+- **Table Editor → quote_requests**. Newest requests appear at the top (sort by `created_at`). Change `status` as you go (`new`, `contacted`, `quoted`, `won`, `lost`, `archived`) and use `notes` for your own comments.
+- Customer photos are in **Storage → quote-uploads**. The `photo_urls` column shows the file path of each one (for example `quote-uploads/<id>/1.jpg`). Open that folder in Storage to view it. These files are private to you.
+
+**Delete the sample content** before launch: in `testimonials` delete the three "Sample Customer" rows, and replace the sample projects/services with your own.
+
+---
+
+## Security and privacy design
+
+- The website only ever uses Supabase's public **anon** key. The service role key is never used.
+- Row Level Security: visitors can read active services, all projects and approved reviews. They can add quote requests and reviews, but cannot read, change or delete them. Reviews can only be inserted as unapproved.
+- Forms are validated with Zod in the browser and again on the server, include a hidden honeypot field and a simple rate limit (5 quotes and 3 reviews per hour per visitor), and photos are limited to 5 images, 5MB each, checked by real file type.
+- The rate limit is kept in memory, so it is "best effort" on Vercel. It stops casual spam, but it isn't a hard guarantee. If spam ever becomes a problem, add a CAPTCHA such as Cloudflare Turnstile.
+
+## Project layout
+
+```
+supabase/migrations/   SQL: tables, security rules, storage buckets
+supabase/seed.sql      sample data
+src/lib/site.ts        business details (phone, email, hours...)
+src/app/               pages (home, services, portfolio, about, testimonials, contact, 404)
+src/app/actions.ts     server actions: quote + review forms
+src/components/        header, footer, gallery, lightbox, forms...
+```
+
+## Useful commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Run locally at http://localhost:3000 |
+| `npm run build` | Production build (also type-checks) |
+| `npm run start` | Serve the production build |
+| `npm run lint` | Check code quality |
+
+## About the placeholder photos
+
+Photos come from Unsplash and are only stand-ins. Upload your own to Supabase Storage and update the `image_url` / `cover_image_url` / `images` values (Step 5). Photos for the About page and Home hero live in `src/lib/images.ts`; replace those URLs with your own to change them.
